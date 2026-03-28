@@ -1,5 +1,175 @@
 require 'rails_helper'
 
 RSpec.describe Reservation, type: :model do
-  pending "add some examples to (or delete) #{__FILE__}"
+  describe 'associations' do
+    it { should belong_to(:room) }
+    it { should belong_to(:user) }
+  end
+
+  describe 'validations' do
+    it { should validate_presence_of(:title) }
+    it { should validate_presence_of(:starts_at) }
+    it { should validate_presence_of(:ends_at) }
+
+    describe 'ends_at must be after starts_at' do
+      it 'is invalid when ends_at is before starts_at' do
+        reservation = build(:reservation, starts_at: 2.hours.from_now, ends_at: 1.hour.from_now)
+        expect(reservation).not_to be_valid
+        expect(reservation.errors[:ends_at]).to include('must be after start time')
+      end
+
+      it 'is invalid when ends_at equals starts_at' do
+        time = 2.hours.from_now
+        reservation = build(:reservation, starts_at: time, ends_at: time)
+        expect(reservation).not_to be_valid
+        expect(reservation.errors[:ends_at]).to include('must be after start time')
+      end
+
+      it 'is valid when ends_at is after starts_at' do
+        reservation = build(:reservation, starts_at: 1.hour.from_now, ends_at: 2.hours.from_now)
+        expect(reservation).to be_valid
+      end
+    end
+  end
+
+  describe '.active' do
+    it 'returns only non-cancelled reservations' do
+      active = create(:reservation)
+      _cancelled = create(:reservation, :cancelled)
+
+      expect(Reservation.active).to eq([active])
+    end
+  end
+
+  describe '.overlapping' do
+    let(:room) { create(:room) }
+    let(:other_room) { create(:room) }
+    let(:monday) { Time.zone.now.next_occurring(:monday) }
+
+    let!(:existing) do
+      create(:reservation,
+        room: room,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 12))
+    end
+
+    it 'returns reservation that fully contains the proposed time' do
+      result = Reservation.overlapping(room.id, monday.change(hour: 10, min: 30), monday.change(hour: 11, min: 30))
+      expect(result).to include(existing)
+    end
+
+    it 'returns reservation fully contained by proposed time' do
+      result = Reservation.overlapping(room.id, monday.change(hour: 9), monday.change(hour: 13))
+      expect(result).to include(existing)
+    end
+
+    it 'returns reservation that overlaps at the start' do
+      result = Reservation.overlapping(room.id, monday.change(hour: 9), monday.change(hour: 11))
+      expect(result).to include(existing)
+    end
+
+    it 'returns reservation that overlaps at the end' do
+      result = Reservation.overlapping(room.id, monday.change(hour: 11), monday.change(hour: 13))
+      expect(result).to include(existing)
+    end
+
+    it 'does not return reservation in a different room' do
+      result = Reservation.overlapping(other_room.id, monday.change(hour: 10), monday.change(hour: 12))
+      expect(result).to be_empty
+    end
+
+    it 'does not return cancelled reservations' do
+      existing.update_column(:cancelled_at, Time.zone.now)
+      result = Reservation.overlapping(room.id, monday.change(hour: 10), monday.change(hour: 12))
+      expect(result).to be_empty
+    end
+
+    it 'does not return adjacent reservations (touching boundaries)' do
+      result = Reservation.overlapping(room.id, monday.change(hour: 12), monday.change(hour: 13))
+      expect(result).to be_empty
+    end
+
+    it 'excludes a reservation by id' do
+      result = Reservation.overlapping(room.id, monday.change(hour: 10), monday.change(hour: 12), exclude_id: existing.id)
+      expect(result).to be_empty
+    end
+  end
+
+  describe 'BR1: no overlapping reservations' do
+    let(:room) { create(:room) }
+    let(:other_room) { create(:room) }
+    let(:monday) { Time.zone.now.next_occurring(:monday) }
+
+    before do
+      create(:reservation,
+        room: room,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 12))
+    end
+
+    it 'is valid when no conflict exists' do
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 12),
+        ends_at: monday.change(hour: 13))
+      expect(reservation).to be_valid
+    end
+
+    it 'is invalid with exact same time and room' do
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 12))
+      expect(reservation).not_to be_valid
+      expect(reservation.errors[:base]).to include('overlaps with an existing reservation for this room')
+    end
+
+    it 'is invalid with partial overlap at start' do
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 9),
+        ends_at: monday.change(hour: 11))
+      expect(reservation).not_to be_valid
+    end
+
+    it 'is invalid with partial overlap at end' do
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 11),
+        ends_at: monday.change(hour: 13))
+      expect(reservation).not_to be_valid
+    end
+
+    it 'is invalid when new reservation fully contains existing' do
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 9),
+        ends_at: monday.change(hour: 13))
+      expect(reservation).not_to be_valid
+    end
+
+    it 'is invalid when existing fully contains new' do
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 10, min: 30),
+        ends_at: monday.change(hour: 11, min: 30))
+      expect(reservation).not_to be_valid
+    end
+
+    it 'is valid with same time in different room' do
+      reservation = build(:reservation, room: other_room,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 12))
+      expect(reservation).to be_valid
+    end
+
+    it 'is valid when existing reservation is cancelled' do
+      Reservation.first.update_column(:cancelled_at, Time.zone.now)
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 12))
+      expect(reservation).to be_valid
+    end
+
+    it 'is valid with adjacent reservations (touching boundaries)' do
+      reservation = build(:reservation, room: room,
+        starts_at: monday.change(hour: 12),
+        ends_at: monday.change(hour: 13))
+      expect(reservation).to be_valid
+    end
+  end
 end
