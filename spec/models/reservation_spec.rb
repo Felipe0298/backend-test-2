@@ -291,4 +291,54 @@ RSpec.describe Reservation, type: :model do
       expect(reservation).to be_valid
     end
   end
+
+  describe 'BR5: active reservation limit' do
+    let(:user) { create(:user) }
+    let(:monday) { Time.zone.now.next_occurring(:monday) }
+
+    def create_future_reservation(user, hour)
+      room = create(:room)
+      create(:reservation, user: user, room: room,
+        starts_at: monday.change(hour: hour),
+        ends_at: monday.change(hour: hour + 1))
+    end
+
+    before do
+      create_future_reservation(user, 9)
+      create_future_reservation(user, 10)
+      create_future_reservation(user, 11)
+    end
+
+    it 'is invalid when regular user already has 3 active future reservations' do
+      reservation = build(:reservation, user: user,
+        starts_at: monday.change(hour: 14), ends_at: monday.change(hour: 15))
+      expect(reservation).not_to be_valid
+      expect(reservation.errors[:base]).to include('cannot have more than 3 active reservations')
+    end
+
+    it 'is valid when one of the 3 is cancelled' do
+      Reservation.where(user: user).first.update_column(:cancelled_at, Time.zone.now)
+      reservation = build(:reservation, user: user,
+        starts_at: monday.change(hour: 14), ends_at: monday.change(hour: 15))
+      expect(reservation).to be_valid
+    end
+
+    it 'is valid when one of the 3 is in the past' do
+      past_monday = monday - 7.days
+      Reservation.where(user: user).first.update_columns(
+        starts_at: past_monday.change(hour: 10),
+        ends_at: past_monday.change(hour: 11))
+      reservation = build(:reservation, user: user,
+        starts_at: monday.change(hour: 14), ends_at: monday.change(hour: 15))
+      expect(reservation).to be_valid
+    end
+
+    it 'is valid for admin with more than 3 active reservations' do
+      admin = create(:user, :admin)
+      3.times { |i| create_future_reservation(admin, 9 + i) }
+      reservation = build(:reservation, user: admin,
+        starts_at: monday.change(hour: 14), ends_at: monday.change(hour: 15))
+      expect(reservation).to be_valid
+    end
+  end
 end

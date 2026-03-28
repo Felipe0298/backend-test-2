@@ -221,5 +221,57 @@ RSpec.describe 'Api::V1::Reservations', type: :request do
         expect(response).to have_http_status(:created)
       end
     end
+
+    context 'BR5: active reservation limit via API' do
+      before do
+        3.times do |i|
+          r = create(:room)
+          create(:reservation, user: user, room: r,
+            starts_at: monday.change(hour: 9 + i),
+            ends_at: monday.change(hour: 10 + i))
+        end
+      end
+
+      it 'returns 422 when user already has 3 active reservations' do
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: user.id,
+            title: 'Fourth meeting',
+            starts_at: monday.change(hour: 14),
+            ends_at: monday.change(hour: 15)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['errors']).to include('cannot have more than 3 active reservations')
+      end
+
+      it 'returns 201 for admin with 3+ active reservations' do
+        admin = create(:user, :admin)
+        3.times do |i|
+          r = create(:room)
+          create(:reservation, user: admin, room: r,
+            starts_at: monday.change(hour: 9 + i),
+            ends_at: monday.change(hour: 10 + i))
+        end
+
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: admin.id,
+            title: 'Admin fourth',
+            starts_at: monday.change(hour: 14),
+            ends_at: monday.change(hour: 15)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:created)
+      end
+    end
   end
 end

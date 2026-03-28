@@ -10,6 +10,7 @@ class Reservation < ApplicationRecord
   validates_with MaxDurationValidator
   validates_with BusinessHoursValidator
   validates_with CapacityRestrictionValidator
+  validates_with ActiveReservationLimitValidator
 
   scope :active, -> { where(cancelled_at: nil) }
 
