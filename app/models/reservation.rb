@@ -7,6 +7,7 @@ class Reservation < ApplicationRecord
   validates :ends_at, presence: true
   validate :ends_at_after_starts_at
   validates_with NoOverlapValidator
+  validates_with MaxDurationValidator
 
   scope :active, -> { where(cancelled_at: nil) }
 

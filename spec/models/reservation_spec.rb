@@ -172,4 +172,37 @@ RSpec.describe Reservation, type: :model do
       expect(reservation).to be_valid
     end
   end
+
+  describe 'BR2: maximum duration' do
+    let(:monday) { Time.zone.now.next_occurring(:monday) }
+
+    it 'is valid with exactly 4 hours' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 14))
+      expect(reservation).to be_valid
+    end
+
+    it 'is valid with less than 4 hours' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 11))
+      expect(reservation).to be_valid
+    end
+
+    it 'is invalid with more than 4 hours' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 14, min: 1))
+      expect(reservation).not_to be_valid
+      expect(reservation.errors[:base]).to include('cannot last more than 4 hours')
+    end
+
+    it 'is invalid with exactly 5 hours' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 10),
+        ends_at: monday.change(hour: 15))
+      expect(reservation).not_to be_valid
+    end
+  end
 end

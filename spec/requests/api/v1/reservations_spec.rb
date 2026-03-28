@@ -110,5 +110,40 @@ RSpec.describe 'Api::V1::Reservations', type: :request do
       expect(response).to have_http_status(:bad_request)
       expect(JSON.parse(response.body)['error']).to be_present
     end
+
+    context 'BR2: maximum duration via API' do
+      it 'returns 422 when duration exceeds 4 hours' do
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: user.id,
+            title: 'Long meeting',
+            starts_at: monday.change(hour: 9),
+            ends_at: monday.change(hour: 13, min: 1)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['errors']).to include('cannot last more than 4 hours')
+      end
+
+      it 'returns 201 when duration is exactly 4 hours' do
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: user.id,
+            title: 'Full block',
+            starts_at: monday.change(hour: 10),
+            ends_at: monday.change(hour: 14)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:created)
+      end
+    end
   end
 end
