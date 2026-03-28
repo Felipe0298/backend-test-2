@@ -182,5 +182,44 @@ RSpec.describe 'Api::V1::Reservations', type: :request do
         expect(response).to have_http_status(:unprocessable_entity)
       end
     end
+
+    context 'BR4: capacity restriction via API' do
+      let(:large_room) { create(:room, capacity: 20) }
+
+      it 'returns 422 when regular user exceeds capacity' do
+        limited_user = create(:user, max_capacity_allowed: 5)
+        params = {
+          reservation: {
+            room_id: large_room.id,
+            user_id: limited_user.id,
+            title: 'Too big',
+            starts_at: monday.change(hour: 10),
+            ends_at: monday.change(hour: 11)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['errors']).to include('room capacity (20) exceeds your allowed limit (5)')
+      end
+
+      it 'returns 201 when admin books any room' do
+        admin = create(:user, :admin, max_capacity_allowed: 5)
+        params = {
+          reservation: {
+            room_id: large_room.id,
+            user_id: admin.id,
+            title: 'Admin meeting',
+            starts_at: monday.change(hour: 10),
+            ends_at: monday.change(hour: 11)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:created)
+      end
+    end
   end
 end

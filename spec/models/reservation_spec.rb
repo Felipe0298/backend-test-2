@@ -256,4 +256,39 @@ RSpec.describe Reservation, type: :model do
       expect(reservation).to be_valid
     end
   end
+
+  describe 'BR4: capacity restriction by user' do
+    let(:monday) { Time.zone.now.next_occurring(:monday) }
+    let(:large_room) { create(:room, capacity: 20) }
+    let(:small_room) { create(:room, capacity: 5) }
+
+    it 'is valid when regular user books room within their capacity' do
+      user = create(:user, max_capacity_allowed: 10)
+      reservation = build(:reservation, user: user, room: small_room,
+        starts_at: monday.change(hour: 10), ends_at: monday.change(hour: 11))
+      expect(reservation).to be_valid
+    end
+
+    it 'is valid when regular user books room at exact capacity limit' do
+      user = create(:user, max_capacity_allowed: 20)
+      reservation = build(:reservation, user: user, room: large_room,
+        starts_at: monday.change(hour: 10), ends_at: monday.change(hour: 11))
+      expect(reservation).to be_valid
+    end
+
+    it 'is invalid when regular user books room exceeding their capacity' do
+      user = create(:user, max_capacity_allowed: 5)
+      reservation = build(:reservation, user: user, room: large_room,
+        starts_at: monday.change(hour: 10), ends_at: monday.change(hour: 11))
+      expect(reservation).not_to be_valid
+      expect(reservation.errors[:base]).to include('room capacity (20) exceeds your allowed limit (5)')
+    end
+
+    it 'is valid when admin books any room regardless of capacity' do
+      admin = create(:user, :admin, max_capacity_allowed: 5)
+      reservation = build(:reservation, user: admin, room: large_room,
+        starts_at: monday.change(hour: 10), ends_at: monday.change(hour: 11))
+      expect(reservation).to be_valid
+    end
+  end
 end
