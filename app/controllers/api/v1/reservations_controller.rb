@@ -10,8 +10,12 @@ module Api
       end
 
       def create
-        reservation = Reservation.create!(reservation_params)
-        render json: reservation, status: :created
+        if reservation_params[:recurring].present?
+          create_recurring
+        else
+          reservation = Reservation.create!(reservation_params)
+          render json: reservation, status: :created
+        end
       end
 
       def cancel
@@ -26,8 +30,21 @@ module Api
 
       private
 
+      def create_recurring
+        result = RecurringReservationService.new(reservation_params.to_h).call
+
+        if result.success?
+          render json: result.reservations, status: :created
+        else
+          render json: { errors: result.errors }, status: :unprocessable_entity
+        end
+      end
+
       def reservation_params
-        params.require(:reservation).permit(:room_id, :user_id, :title, :starts_at, :ends_at)
+        params.require(:reservation).permit(
+          :room_id, :user_id, :title, :starts_at, :ends_at,
+          :recurring, :recurring_until
+        )
       end
     end
   end

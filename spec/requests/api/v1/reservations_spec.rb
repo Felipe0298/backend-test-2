@@ -273,6 +273,76 @@ RSpec.describe 'Api::V1::Reservations', type: :request do
         expect(response).to have_http_status(:created)
       end
     end
+
+    context 'BR7: recurring reservations via API' do
+      let(:admin) { create(:user, :admin) }
+
+      it 'creates all weekly occurrences' do
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: admin.id,
+            title: 'Weekly standup',
+            starts_at: monday.change(hour: 10),
+            ends_at: monday.change(hour: 11),
+            recurring: 'weekly',
+            recurring_until: (monday + 2.weeks).to_date
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:created)
+        body = JSON.parse(response.body)
+        expect(body.size).to eq(3)
+      end
+
+      it 'creates all daily occurrences skipping weekends' do
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: admin.id,
+            title: 'Daily standup',
+            starts_at: monday.change(hour: 9),
+            ends_at: monday.change(hour: 10),
+            recurring: 'daily',
+            recurring_until: (monday + 4.days).to_date
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:created)
+        body = JSON.parse(response.body)
+        expect(body.size).to eq(5)
+      end
+
+      it 'returns 422 and creates nothing when one occurrence overlaps' do
+        create(:reservation, room: room, user: create(:user),
+          starts_at: (monday + 1.week).change(hour: 10),
+          ends_at: (monday + 1.week).change(hour: 11))
+
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: admin.id,
+            title: 'Conflicting weekly',
+            starts_at: monday.change(hour: 10),
+            ends_at: monday.change(hour: 11),
+            recurring: 'weekly',
+            recurring_until: (monday + 2.weeks).to_date
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        body = JSON.parse(response.body)
+        expect(body['errors']).to be_present
+        expect(body['errors'].first).to match(/overlaps with an existing reservation/)
+        expect(Reservation.where(title: 'Conflicting weekly').count).to eq(0)
+      end
+    end
   end
 
   describe 'PATCH /api/v1/reservations/:id/cancel' do

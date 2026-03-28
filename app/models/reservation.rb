@@ -27,8 +27,7 @@ class Reservation < ApplicationRecord
       return false
     end
 
-    update!(cancelled_at: Time.zone.now)
-    true
+    update(cancelled_at: Time.zone.now)
   end
 
   scope :overlapping, ->(room_id, starts_at, ends_at, exclude_id: nil) {
