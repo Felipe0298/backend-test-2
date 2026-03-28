@@ -274,4 +274,47 @@ RSpec.describe 'Api::V1::Reservations', type: :request do
       end
     end
   end
+
+  describe 'PATCH /api/v1/reservations/:id/cancel' do
+    let(:monday_9am) { Time.zone.now.next_occurring(:monday).change(hour: 9) }
+
+    around { |example| travel_to(monday_9am) { example.run } }
+
+    it 'cancels reservation when more than 60 minutes before start' do
+      reservation = create(:reservation, user: user, room: room,
+        starts_at: monday_9am + 2.hours,
+        ends_at: monday_9am + 3.hours)
+
+      patch "/api/v1/reservations/#{reservation.id}/cancel"
+
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)['cancelled_at']).to be_present
+    end
+
+    it 'returns 422 when less than 60 minutes before start' do
+      reservation = create(:reservation, user: user, room: room,
+        starts_at: monday_9am + 30.minutes,
+        ends_at: monday_9am + 90.minutes)
+
+      patch "/api/v1/reservations/#{reservation.id}/cancel"
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)['errors']).to include('can only be cancelled more than 60 minutes before start time')
+    end
+
+    it 'returns 422 when already cancelled' do
+      reservation = create(:reservation, :cancelled, user: user, room: room)
+
+      patch "/api/v1/reservations/#{reservation.id}/cancel"
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)['errors']).to include('is already cancelled')
+    end
+
+    it 'returns 404 for non-existent reservation' do
+      patch '/api/v1/reservations/999/cancel'
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
 end

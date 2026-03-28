@@ -14,6 +14,23 @@ class Reservation < ApplicationRecord
 
   scope :active, -> { where(cancelled_at: nil) }
 
+  CANCELLATION_WINDOW = 60.minutes
+
+  def cancel!
+    if cancelled_at.present?
+      errors.add(:base, 'is already cancelled')
+      return false
+    end
+
+    if starts_at - Time.zone.now <= CANCELLATION_WINDOW
+      errors.add(:base, 'can only be cancelled more than 60 minutes before start time')
+      return false
+    end
+
+    update!(cancelled_at: Time.zone.now)
+    true
+  end
+
   scope :overlapping, ->(room_id, starts_at, ends_at, exclude_id: nil) {
     active
       .where(room_id: room_id)

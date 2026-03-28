@@ -341,4 +341,49 @@ RSpec.describe Reservation, type: :model do
       expect(reservation).to be_valid
     end
   end
+
+  describe 'BR6: advance cancellation' do
+    let(:monday_9am) { Time.zone.now.next_occurring(:monday).change(hour: 9) }
+
+    around { |example| travel_to(monday_9am) { example.run } }
+
+    it 'cancels successfully when more than 60 minutes until start' do
+      reservation = create(:reservation,
+        starts_at: monday_9am + 2.hours,
+        ends_at: monday_9am + 3.hours)
+      result = reservation.cancel!
+
+      expect(result).to be true
+      expect(reservation.reload.cancelled_at).to be_present
+    end
+
+    it 'fails when less than 60 minutes until start' do
+      reservation = create(:reservation,
+        starts_at: monday_9am + 30.minutes,
+        ends_at: monday_9am + 90.minutes)
+      result = reservation.cancel!
+
+      expect(result).to be false
+      expect(reservation.errors[:base]).to include('can only be cancelled more than 60 minutes before start time')
+      expect(reservation.reload.cancelled_at).to be_nil
+    end
+
+    it 'fails when exactly 60 minutes until start' do
+      reservation = create(:reservation,
+        starts_at: monday_9am + 60.minutes,
+        ends_at: monday_9am + 2.hours)
+      result = reservation.cancel!
+
+      expect(result).to be false
+      expect(reservation.reload.cancelled_at).to be_nil
+    end
+
+    it 'fails when already cancelled' do
+      reservation = create(:reservation, :cancelled)
+      result = reservation.cancel!
+
+      expect(result).to be false
+      expect(reservation.errors[:base]).to include('is already cancelled')
+    end
+  end
 end

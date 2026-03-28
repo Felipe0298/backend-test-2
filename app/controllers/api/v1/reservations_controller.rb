@@ -14,6 +14,16 @@ module Api
         render json: reservation, status: :created
       end
 
+      def cancel
+        reservation = Reservation.find(params[:id])
+
+        if reservation.cancel!
+          render json: reservation
+        else
+          render json: { errors: reservation.errors.full_messages }, status: :unprocessable_entity
+        end
+      end
+
       private
 
       def reservation_params
