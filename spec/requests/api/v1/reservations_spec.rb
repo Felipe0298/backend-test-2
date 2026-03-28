@@ -145,5 +145,42 @@ RSpec.describe 'Api::V1::Reservations', type: :request do
         expect(response).to have_http_status(:created)
       end
     end
+
+    context 'BR3: business hours via API' do
+      let(:saturday) { Time.zone.now.next_occurring(:saturday) }
+
+      it 'returns 422 when outside business hours' do
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: user.id,
+            title: 'Late meeting',
+            starts_at: monday.change(hour: 17),
+            ends_at: monday.change(hour: 19)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['errors']).to include('must be within business hours (9:00 AM - 6:00 PM, Monday-Friday)')
+      end
+
+      it 'returns 422 on weekends' do
+        params = {
+          reservation: {
+            room_id: room.id,
+            user_id: user.id,
+            title: 'Weekend meeting',
+            starts_at: saturday.change(hour: 10),
+            ends_at: saturday.change(hour: 11)
+          }
+        }
+
+        post '/api/v1/reservations', params: params
+
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+    end
   end
 end

@@ -26,7 +26,10 @@ RSpec.describe Reservation, type: :model do
       end
 
       it 'is valid when ends_at is after starts_at' do
-        reservation = build(:reservation, starts_at: 1.hour.from_now, ends_at: 2.hours.from_now)
+        monday = Time.zone.now.next_occurring(:monday)
+        reservation = build(:reservation,
+          starts_at: monday.change(hour: 10),
+          ends_at: monday.change(hour: 11))
         expect(reservation).to be_valid
       end
     end
@@ -203,6 +206,54 @@ RSpec.describe Reservation, type: :model do
         starts_at: monday.change(hour: 10),
         ends_at: monday.change(hour: 15))
       expect(reservation).not_to be_valid
+    end
+  end
+
+  describe 'BR3: business hours only' do
+    let(:monday) { Time.zone.now.next_occurring(:monday) }
+    let(:saturday) { Time.zone.now.next_occurring(:saturday) }
+
+    it 'is valid within business hours on a weekday' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 9),
+        ends_at: monday.change(hour: 12))
+      expect(reservation).to be_valid
+    end
+
+    it 'is invalid before 9:00 AM' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 8),
+        ends_at: monday.change(hour: 10))
+      expect(reservation).not_to be_valid
+      expect(reservation.errors[:base]).to include('must be within business hours (9:00 AM - 6:00 PM, Monday-Friday)')
+    end
+
+    it 'is invalid after 6:00 PM' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 17),
+        ends_at: monday.change(hour: 19))
+      expect(reservation).not_to be_valid
+    end
+
+    it 'is invalid on weekends' do
+      reservation = build(:reservation,
+        starts_at: saturday.change(hour: 10),
+        ends_at: saturday.change(hour: 11))
+      expect(reservation).not_to be_valid
+    end
+
+    it 'is valid at exact opening boundary (9:00)' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 9),
+        ends_at: monday.change(hour: 10))
+      expect(reservation).to be_valid
+    end
+
+    it 'is valid at exact closing boundary (ends at 18:00)' do
+      reservation = build(:reservation,
+        starts_at: monday.change(hour: 17),
+        ends_at: monday.change(hour: 18))
+      expect(reservation).to be_valid
     end
   end
 end
